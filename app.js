@@ -302,8 +302,66 @@ $('#deleteBtn').addEventListener('click', () => {
 });
 
 /* ========== バーコードスキャン ========== */
+const KEY_CAM = 'fs_camera';  // 最後に選んだカメラ
 let scanner = null;
 let scanHandled = false;
+let cameras = null;
+let camBusy = false;
+const camSelect = $('#camSelect');
+
+// 背面カメラの中から、近くのバーコードに強いものを選ぶ
+// iPhone Proの「トリプル／デュアル広角カメラ」は、近づけると自動で接写（超広角）に切り替わる
+function pickDefaultCamera(list) {
+  const back = list.filter(c => !/前面|front|user|facetime/i.test(c.label));
+  const find = re => back.find(c => re.test(c.label));
+  return find(/トリプル|triple/i) || find(/デュアル広角|dual wide/i) || find(/デュアル|dual/i) || null;
+}
+
+function fillCameraList() {
+  camSelect.innerHTML = '<option value="">自動</option>' + cameras.map((c, i) =>
+    `<option value="${esc(c.id)}">${esc(c.label || `カメラ ${i + 1}`)}</option>`).join('');
+}
+
+async function stopScanner() {
+  const s = scanner;
+  scanner = null;
+  if (s) {
+    try { if (s.isScanning) await s.stop(); } catch {}
+    try { s.clear(); } catch {}
+  }
+}
+
+async function startCamera(camId) {
+  await stopScanner();
+  const F = window.Html5QrcodeSupportedFormats;
+  scanner = new Html5Qrcode('reader', {
+    verbose: false,
+    formatsToSupport: [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.ITF, F.QR_CODE],
+    experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+  });
+  const source = camId ? { deviceId: { exact: camId } } : { facingMode: 'environment' };
+  await scanner.start(
+    camId || { facingMode: 'environment' },
+    {
+      fps: 12,
+      qrbox: (w, h) => ({
+        width: Math.max(120, Math.floor(Math.min(w * 0.85, 340))),
+        height: Math.max(80, Math.floor(Math.min(h * 0.35, 170))),
+      }),
+      // 解像度を上げて細いバーも読みやすくする
+      videoConstraints: { ...source, width: { ideal: 1920 }, height: { ideal: 1080 } },
+    },
+    onScanSuccess,
+    () => {}
+  );
+  // 対応端末ではオートフォーカスを常時オンに
+  try {
+    const caps = scanner.getRunningTrackCapabilities();
+    if (caps && Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
+      await scanner.applyVideoConstraints({ advanced: [{ focusMode: 'continuous' }] });
+    }
+  } catch {}
+}
 
 async function openScanner() {
   if (!window.Html5Qrcode) {
@@ -313,32 +371,50 @@ async function openScanner() {
   }
   $('#scanView').hidden = false;
   scanHandled = false;
-  const F = window.Html5QrcodeSupportedFormats;
-  scanner = new Html5Qrcode('reader', {
-    verbose: false,
-    formatsToSupport: [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.ITF],
-    experimentalFeatures: { useBarCodeDetectorIfSupported: true },
-  });
-  try {
-    await scanner.start(
-      { facingMode: 'environment' },
-      {
-        fps: 12,
-        qrbox: (w, h) => ({
-          width: Math.max(120, Math.floor(Math.min(w * 0.85, 340))),
-          height: Math.max(80, Math.floor(Math.min(h * 0.35, 170))),
-        }),
-      },
-      onScanSuccess,
-      () => {}
-    );
-  } catch (err) {
-    await closeScanner();
-    toast(IS_IOS
-      ? 'カメラを起動できません。設定 → Safari → カメラ を「許可」にしてください'
-      : 'カメラを起動できません。アドレスバー左のアイコン → 権限 → カメラ を「許可」にしてください');
+  camBusy = true;
+
+  // カメラ一覧（初回はここでカメラの許可を求められる）
+  if (!cameras || !cameras.length) {
+    try { cameras = await Html5Qrcode.getCameras(); } catch { cameras = []; }
+    fillCameraList();
   }
+  let camId = load(KEY_CAM, '');
+  if (camId && !cameras.some(c => c.id === camId)) camId = '';
+  if (!camId) camId = (pickDefaultCamera(cameras) || {}).id || '';
+  camSelect.value = camId;
+
+  try {
+    await startCamera(camId);
+  } catch {
+    // 選んだカメラで失敗したら「自動」でもう一度
+    try {
+      if (!camId) throw new Error();
+      camSelect.value = '';
+      await startCamera('');
+    } catch {
+      camBusy = false;
+      await closeScanner();
+      toast(IS_IOS
+        ? 'カメラを起動できません。設定 → Safari → カメラ を「許可」にしてください'
+        : 'カメラを起動できません。アドレスバー左のアイコン → 権限 → カメラ を「許可」にしてください');
+      return;
+    }
+  }
+  camBusy = false;
 }
+
+camSelect.addEventListener('change', async () => {
+  if (camBusy) return;
+  camBusy = true;
+  const id = camSelect.value;
+  save(KEY_CAM, id);
+  try {
+    await startCamera(id);
+  } catch {
+    toast('このカメラは使えませんでした。別のカメラを選んでください');
+  }
+  camBusy = false;
+});
 
 async function onScanSuccess(text) {
   if (scanHandled) return;
@@ -348,12 +424,7 @@ async function onScanSuccess(text) {
 }
 
 async function closeScanner() {
-  const s = scanner;
-  scanner = null;
-  if (s) {
-    try { if (s.isScanning) await s.stop(); } catch {}
-    try { s.clear(); } catch {}
-  }
+  await stopScanner();
   $('#scanView').hidden = true;
 }
 

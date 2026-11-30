@@ -1,5 +1,8 @@
 'use strict';
 
+// アプリの版数（index.html の ?v= と sw.js の CACHE と同じ番号にそろえる）
+const APP_VERSION = 10;
+
 /* ========== 保存 ========== */
 const KEY_ITEMS = 'fs_items_v1';        // 在庫の食材
 const KEY_PRODUCTS = 'fs_products_v1';  // バーコード → 商品名などの記憶
@@ -1272,6 +1275,7 @@ function diffHtml(cur, prev) {
 }
 
 function updateKakeiboCard() {
+  $('#kakeiboCard').hidden = false;  // 動く準備ができてから表示
   const today = todayStr();
   const m = ym(today);
   const cur = sumBetween(`${m}-01`, today);
@@ -1483,7 +1487,10 @@ async function importData(file) {
   }
 }
 
-$('#menuBtn').addEventListener('click', () => menu.showModal());
+$('#menuBtn').addEventListener('click', () => {
+  $('#appVersion').textContent = `アプリのバージョン：${APP_VERSION}`;
+  menu.showModal();
+});
 $('#exportBtn').addEventListener('click', () => { menu.close(); exportData(); });
 $('#importBtn').addEventListener('click', () => $('#importFile').click());
 $('#importFile').addEventListener('change', e => {

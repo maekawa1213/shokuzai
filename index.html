@@ -11,7 +11,7 @@
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=10">
   <title>食材ストック</title>
 </head>
 <body>
@@ -39,7 +39,7 @@
     <span class="chev" aria-hidden="true">›</span>
   </button>
 
-  <button id="kakeiboCard" class="suggest-card">
+  <button id="kakeiboCard" class="suggest-card" hidden>
     <span class="suggest-ico" aria-hidden="true">💴</span>
     <span class="suggest-text"><b id="kbCardTitle">今月の食費</b><small id="kbCardSub"></small></span>
     <span class="chev" aria-hidden="true">›</span>
@@ -246,14 +246,37 @@
       <button id="forgetBtn">記憶した商品名をリセット</button>
       <button id="clearBtn" class="danger">すべての食材を削除</button>
     </div>
-    <p class="hint menu-note">データはこのiPhoneの中だけに保存されます。機種変更や万一に備えて、ときどきバックアップを保存してください。</p>
+    <p class="hint menu-note">データはこのスマホの中だけに保存されます。機種変更や万一に備えて、ときどきバックアップを保存してください。<br>
+      <span id="appVersion"></span></p>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-  <script src="recipes.js"></script>
-  <script src="app.js"></script>
+  <script>
+    // 予期しないエラーを画面に表示（不具合の原因を調べやすくするため）
+    (function () {
+      function show(msg) {
+        var el = document.getElementById('toast');
+        if (!el) return;
+        el.textContent = 'エラー：' + msg;
+        el.hidden = false;
+        setTimeout(function () { el.hidden = true; }, 10000);
+      }
+      window.addEventListener('error', function (e) {
+        if (!e.message || e.message === 'Script error.') return;
+        show(e.message + '（' + String(e.filename || '').split('/').pop() + ':' + e.lineno + '）');
+      });
+      window.addEventListener('unhandledrejection', function (e) {
+        var r = e.reason;
+        if (r && r.name === 'AbortError') return;  // 共有をキャンセルした等は無視
+        show(String((r && (r.message || r.name)) || r));
+      });
+    })();
+  </script>
+  <!-- ?v= の番号は sw.js の CACHE の番号と合わせて上げる（古いファイルが混ざらないように） -->
+  <script src="recipes.js?v=10"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>

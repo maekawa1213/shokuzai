@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#2f855a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="食材ストック">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+  <title>食材ストック</title>
+</head>
+<body>
+  <header class="top">
+    <h1>食材ストック</h1>
+    <button id="menuBtn" class="icon-btn" aria-label="メニュー">⋯</button>
+  </header>
+
+  <div id="installHint" class="install-hint" hidden>
+    <span>共有ボタン <b>⬆︎</b> →「ホーム画面に追加」でアプリとして使えます</span>
+    <button id="installHintClose" class="icon-btn small" aria-label="閉じる">✕</button>
+  </div>
+
+  <section class="summary" id="summary"></section>
+
+  <div class="toolbar">
+    <input id="search" type="search" placeholder="食材を検索" autocomplete="off">
+    <div class="chips" id="filters">
+      <button data-f="all" class="chip active">すべて</button>
+      <button data-f="soon" class="chip">期限間近</button>
+      <button data-f="expired" class="chip">期限切れ</button>
+      <button data-f="冷蔵" class="chip">冷蔵</button>
+      <button data-f="冷凍" class="chip">冷凍</button>
+      <button data-f="常温" class="chip">常温</button>
+    </div>
+  </div>
+
+  <main id="list" class="list"></main>
+
+  <div class="fab-wrap">
+    <button id="manualFab" class="fab secondary" aria-label="手入力で追加">＋</button>
+    <button id="scanFab" class="fab primary">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M3 5h2v14H3zm4 0h1v14H7zm3 0h2v14h-2zm4 0h1v14h-1zm3 0h1v14h-1zm2 0h2v14h-2z"/></svg>
+      スキャンして追加
+    </button>
+  </div>
+
+  <!-- スキャナー -->
+  <div id="scanView" class="scan-view" hidden>
+    <div class="scan-head">
+      <span>バーコードを枠に合わせてください</span>
+      <button id="scanClose" class="text-btn light">閉じる</button>
+    </div>
+    <div id="reader"></div>
+    <div class="scan-foot">
+      <button id="scanManual" class="text-btn light">番号を手入力する</button>
+    </div>
+  </div>
+
+  <!-- 追加・編集 -->
+  <dialog id="editDialog" class="sheet">
+    <form id="editForm" novalidate>
+      <div class="sheet-head">
+        <button type="button" class="text-btn" data-close>キャンセル</button>
+        <h2 id="editTitle">食材を追加</h2>
+        <button type="submit" class="text-btn strong">保存</button>
+      </div>
+
+      <label class="field">
+        <span>商品名</span>
+        <input name="name" required placeholder="例：牛乳" autocomplete="off">
+        <small id="lookupStatus" class="hint"></small>
+      </label>
+
+      <label class="field">
+        <span>バーコード</span>
+        <input name="barcode" inputmode="numeric" placeholder="スキャンまたは入力（任意）" autocomplete="off">
+      </label>
+
+      <div class="row">
+        <label class="field">
+          <span>購入日</span>
+          <input type="date" name="purchased" required>
+        </label>
+        <label class="field">
+          <span>期限</span>
+          <input type="date" name="expires" required>
+        </label>
+      </div>
+
+      <div class="field">
+        <span>期限の種類</span>
+        <div class="segmented" role="radiogroup">
+          <label><input type="radio" name="kind" value="消費" checked><span>消費期限</span></label>
+          <label><input type="radio" name="kind" value="賞味"><span>賞味期限</span></label>
+        </div>
+      </div>
+
+      <div class="quick" id="quick">
+        <span class="hint">購入日から</span>
+        <button type="button" data-d="1">+1日</button>
+        <button type="button" data-d="3">+3日</button>
+        <button type="button" data-d="7">+1週</button>
+        <button type="button" data-d="14">+2週</button>
+        <button type="button" data-d="30">+1ヶ月</button>
+        <button type="button" data-d="90">+3ヶ月</button>
+      </div>
+
+      <div class="row">
+        <label class="field">
+          <span>数量</span>
+          <input type="number" name="qty" min="1" step="1" value="1" inputmode="numeric">
+        </label>
+        <div class="field">
+          <span>保存場所</span>
+          <div class="segmented" role="radiogroup">
+            <label><input type="radio" name="place" value="冷蔵" checked><span>冷蔵</span></label>
+            <label><input type="radio" name="place" value="冷凍"><span>冷凍</span></label>
+            <label><input type="radio" name="place" value="常温"><span>常温</span></label>
+          </div>
+        </div>
+      </div>
+
+      <label class="field">
+        <span>メモ</span>
+        <input name="note" placeholder="任意" autocomplete="off">
+      </label>
+
+      <button type="button" id="deleteBtn" class="danger-btn" hidden>この食材を削除</button>
+    </form>
+  </dialog>
+
+  <!-- メニュー -->
+  <dialog id="menuDialog" class="sheet">
+    <div class="sheet-head">
+      <span></span>
+      <h2>メニュー</h2>
+      <button type="button" class="text-btn strong" data-close>閉じる</button>
+    </div>
+    <div class="menu-list">
+      <button id="exportBtn">バックアップを保存（書き出し）</button>
+      <button id="importBtn">バックアップから復元（読み込み）</button>
+      <button id="forgetBtn">記憶した商品名をリセット</button>
+      <button id="clearBtn" class="danger">すべての食材を削除</button>
+    </div>
+    <p class="hint menu-note">データはこのiPhoneの中だけに保存されます。機種変更や万一に備えて、ときどきバックアップを保存してください。</p>
+    <input type="file" id="importFile" accept="application/json,.json" hidden>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

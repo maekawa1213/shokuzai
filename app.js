@@ -59,7 +59,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 
 let toastTimer = null;
-function toast(msg, action) {
+function toast(msg, action, ms) {
   const el = $('#toast');
   el.innerHTML = `<span>${esc(msg)}</span>`;
   if (action) {
@@ -70,7 +70,7 @@ function toast(msg, action) {
   }
   el.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.hidden = true; }, action ? 5000 : 2500);
+  toastTimer = setTimeout(() => { el.hidden = true; }, ms || (action ? 5000 : 2500));
 }
 
 /* ========== 一覧表示 ========== */
@@ -333,7 +333,7 @@ async function stopScanner() {
   }
 }
 
-async function startCamera(camId) {
+async function startCamera(camId, hiRes = true) {
   await stopScanner();
   const F = window.Html5QrcodeSupportedFormats;
   scanner = new Html5Qrcode('reader', {
@@ -342,20 +342,16 @@ async function startCamera(camId) {
     experimentalFeatures: { useBarCodeDetectorIfSupported: true },
   });
   const source = camId ? { deviceId: { exact: camId } } : { facingMode: 'environment' };
-  await scanner.start(
-    camId || { facingMode: 'environment' },
-    {
-      fps: 12,
-      qrbox: (w, h) => ({
-        width: Math.max(120, Math.floor(Math.min(w * 0.85, 340))),
-        height: Math.max(80, Math.floor(Math.min(h * 0.35, 170))),
-      }),
-      // 解像度を上げて細いバーも読みやすくする
-      videoConstraints: { ...source, width: { ideal: 1920 }, height: { ideal: 1080 } },
-    },
-    onScanSuccess,
-    () => {}
-  );
+  const config = {
+    fps: 12,
+    qrbox: (w, h) => ({
+      width: Math.max(120, Math.floor(Math.min(w * 0.85, 340))),
+      height: Math.max(80, Math.floor(Math.min(h * 0.35, 170))),
+    }),
+  };
+  // 解像度を上げて細いバーも読みやすくする（失敗したら標準の解像度で再挑戦）
+  if (hiRes) config.videoConstraints = { ...source, width: { ideal: 1920 }, height: { ideal: 1080 } };
+  await scanner.start(camId || { facingMode: 'environment' }, config, onScanSuccess, () => {});
   // 対応端末ではオートフォーカスを常時オンに
   try {
     const caps = scanner.getRunningTrackCapabilities();
@@ -375,34 +371,76 @@ async function openScanner() {
   scanHandled = false;
   camBusy = true;
 
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.isSecureContext) {
+    camBusy = false;
+    await closeScanner();
+    showCameraError(null);
+    return;
+  }
+
   // カメラ一覧（初回はここでカメラの許可を求められる）
+  let lastErr = null;
   if (!cameras || !cameras.length) {
-    try { cameras = await Html5Qrcode.getCameras(); } catch { cameras = []; }
+    try { cameras = await Html5Qrcode.getCameras(); } catch (e) { cameras = []; lastErr = e; }
     fillCameraList();
+    // Androidでは一覧取得で使ったカメラの解放に少し時間がかかる
+    await sleep(400);
   }
   let camId = load(KEY_CAM, '');
   if (camId && !cameras.some(c => c.id === camId)) camId = '';
   if (!camId) camId = (pickDefaultCamera(cameras) || {}).id || '';
   camSelect.value = camId;
 
-  try {
-    await startCamera(camId);
-  } catch {
-    // 選んだカメラで失敗したら「自動」でもう一度
+  // 選んだカメラ → 自動（高解像度）→ 自動（標準解像度）の順に試す
+  const attempts = [];
+  if (camId) attempts.push([camId, true]);
+  attempts.push(['', true], ['', false], ['', false]);
+  let ok = false;
+  for (const [id, hi] of attempts) {
+    if (!scanner && $('#scanView').hidden) break;  // 途中で閉じられた
     try {
-      if (!camId) throw new Error();
-      camSelect.value = '';
-      await startCamera('');
-    } catch {
-      camBusy = false;
-      await closeScanner();
-      toast(IS_IOS
-        ? 'カメラを起動できません。設定 → Safari → カメラ を「許可」にしてください'
-        : 'カメラを起動できません。アドレスバー左のアイコン → 権限 → カメラ を「許可」にしてください');
-      return;
+      await startCamera(id, hi);
+      if ($('#scanView').hidden) { await stopScanner(); camBusy = false; return; }  // 起動中に閉じられた
+      if (!id) camSelect.value = '';
+      ok = true;
+      break;
+    } catch (e) {
+      lastErr = e;
+      if (/NotAllowed|Permission|denied/i.test(errText(e))) break;  // 許可がない場合は再試行しても無駄
+      await sleep(700);
     }
   }
   camBusy = false;
+  if (!ok) {
+    await closeScanner();
+    showCameraError(lastErr);
+  }
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const errText = e => String((e && (e.name ? `${e.name} ${e.message || ''}` : e)) || '');
+
+function showCameraError(err) {
+  const s = errText(err);
+  const ua = navigator.userAgent;
+  let msg;
+  if (/ Line\/|FBAN|FBAV|Instagram|; wv\)/i.test(ua)) {
+    msg = 'アプリ内のブラウザではカメラが使えません。右上のメニューから「Chromeで開く」（iPhoneは「Safariで開く」）を選んでください';
+  } else if (!navigator.mediaDevices || !window.isSecureContext) {
+    msg = 'このブラウザではカメラを使えません。Chrome（iPhoneはSafari）で https:// のURLを開いてください';
+  } else if (/NotAllowed|Permission|denied/i.test(s)) {
+    msg = IS_IOS
+      ? 'カメラが許可されていません。設定 → Safari → カメラ を「許可」にしてください'
+      : 'カメラが許可されていません。アドレスバー左のアイコン → 権限 → カメラを許可。だめなら 端末の設定 → アプリ → Chrome → 権限 → カメラ を許可してください';
+  } else if (/NotReadable|TrackStart|Could not start|in use|Concurrent/i.test(s)) {
+    msg = 'カメラを起動できませんでした。ほかのアプリ（カメラ・ビデオ通話など）を閉じてから、もう一度お試しください';
+  } else if (/NotFound|DevicesNotFound|no camera/i.test(s)) {
+    msg = 'カメラが見つかりませんでした';
+  } else {
+    msg = 'カメラを起動できませんでした';
+  }
+  if (s) msg += `（${s.slice(0, 80)}）`;
+  toast(msg, null, 9000);
 }
 
 camSelect.addEventListener('change', async () => {

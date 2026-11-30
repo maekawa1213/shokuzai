@@ -132,6 +132,129 @@ dialog.sheet.tall[open] { display: flex; flex-direction: column; }
 .sg-link[aria-disabled=true] { opacity: .4; pointer-events: none; }
 .sg-note { margin-top: 16px; }
 
+/* 1週間の献立 */
+.plan-hint { margin: 4px 0 8px; }
+.pd { background: var(--surface); border-radius: 14px; padding: 4px 12px 6px; margin-bottom: 10px; box-shadow: var(--shadow); }
+.pd h3 { margin: 8px 0 4px !important; font-size: 15px; }
+.slot { display: grid; grid-template-columns: 36px 1fr 40px; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.pd h3 + .slot { border-top: 0; }
+.slot-lab { font-size: 11px; color: var(--muted); }
+.slot-main { min-width: 0; }
+.slot-name a { color: var(--text); font-weight: 700; text-decoration: none; }
+.slot-ings { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.slot-ings .ing { font-size: 12px; padding: 1px 7px; }
+.ing.buy { background: transparent; border: 1px dashed var(--soon); color: var(--soon); }
+.reroll { width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--surface-2); font-size: 16px; }
+.plan-make {
+  margin-top: 14px; border: 0; border-radius: 12px; padding: 12px 20px; font-weight: 700;
+  background: var(--accent); color: var(--accent-ink); width: 100%;
+}
+.empty .plan-make { width: auto; }
+.shop { background: var(--surface); border-radius: 14px; padding: 4px 14px 14px; box-shadow: var(--shadow); margin-top: 16px; }
+.shop ul { list-style: none; margin: 0; padding: 0; }
+.shop li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.shop li:first-child { border-top: 0; }
+.shop li small { color: var(--muted); white-space: nowrap; }
+
+/* 買い物リストのチェック */
+.shop li { align-items: center; }
+.shop-check { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 2px 0; text-align: left; }
+.shop-check .box {
+  flex: none; width: 24px; height: 24px; border-radius: 7px; border: 2px solid var(--line);
+  display: grid; place-items: center; font-size: 14px; font-weight: 700; color: #fff;
+}
+.shop li.done .box { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.shop li.done .lab { text-decoration: line-through; color: var(--muted); }
+.shop-btns { display: flex; gap: 8px; }
+.shop-btns .plan-make { flex: 1; width: auto; white-space: nowrap; }
+.shop-btns .plan-make.sub { flex: 0 0 auto; background: var(--surface-2); color: var(--text); }
+
+/* 買い物スキャン */
+.scan-msg { flex: 1; min-width: 0; transition: color .2s; }
+.scan-msg.ok { color: #9ae6b4; font-weight: 700; }
+.scan-view { position: fixed; }
+.shop-pick {
+  position: absolute; left: 12px; right: 12px; bottom: calc(150px + env(safe-area-inset-bottom)); z-index: 2;
+  background: var(--surface); color: var(--text); border-radius: 16px; padding: 14px; box-shadow: 0 8px 30px rgba(0,0,0,.4);
+}
+.shop-pick[hidden] { display: none; }
+.shop-pick p { margin: 0 0 10px; font-weight: 700; font-size: 15px; }
+.pick-list { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.pick-list button {
+  border: 0; background: var(--accent); color: var(--accent-ink); border-radius: 999px; padding: 8px 14px; font-weight: 700;
+}
+.pick-none { width: 100%; border: 0; background: var(--surface-2); border-radius: 10px; padding: 10px; }
+
+/* 買った商品の登録 */
+.reg-banner {
+  display: flex; align-items: center; gap: 12px; width: calc(100% - 32px); margin: 6px 16px;
+  padding: 12px 14px; border: 0; border-radius: 14px; text-align: left; font-size: 24px;
+  background: var(--accent); color: var(--accent-ink); box-shadow: var(--shadow);
+}
+.reg-banner[hidden] { display: none; }
+.reg-banner small, .reg-banner .chev { color: inherit; opacity: .85; }
+.reg-open { margin-top: 10px; }
+.reg {
+  display: grid; grid-template-columns: 28px 1fr 32px; gap: 8px; align-items: start;
+  background: var(--surface); border-radius: 14px; padding: 12px; margin-bottom: 8px; box-shadow: var(--shadow);
+}
+.reg-on { position: relative; padding-top: 10px; }
+.reg-on input { position: absolute; opacity: 0; width: 24px; height: 24px; margin: 0; }
+.reg-on .box {
+  width: 24px; height: 24px; border-radius: 7px; border: 2px solid var(--line); display: grid; place-items: center;
+  font-size: 14px; font-weight: 700; color: transparent;
+}
+.reg-on input:checked + .box { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.reg:has(.reg-on input:not(:checked)) .reg-main { opacity: .45; }
+.reg-main { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.reg-main input, .reg-main select {
+  width: 100%; min-height: 40px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--bg); font-size: 16px; -webkit-appearance: none; appearance: none;
+}
+.reg-main input[aria-invalid=true] { border-color: var(--bad); }
+.reg-name { font-weight: 700; }
+.reg-row { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, .8fr); gap: 6px; }
+.reg-row input[type=date] { padding: 8px 6px; }
+.reg-row label { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.reg-row label span { font-size: 11px; color: var(--muted); }
+.reg-price { display: flex; align-items: center; gap: 6px; }
+.reg-price span { font-size: 13px; color: var(--muted); flex: none; }
+.reg-price input { flex: 1; }
+.reg-del { border: 0; background: var(--surface-2); width: 32px; height: 32px; border-radius: 50%; font-size: 12px; }
+
+/* 食費の家計簿 */
+.kb-nav { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 10px; }
+.kb-nav b { font-size: 17px; }
+.kb-nav button:disabled { opacity: .3; }
+.kb-hero { background: var(--surface); border-radius: 16px; padding: 14px 16px; box-shadow: var(--shadow); }
+.kb-hero-lab { font-size: 12px; color: var(--muted); }
+.kb-hero-num { display: block; font-size: 34px; line-height: 1.15; margin: 2px 0 8px; font-variant-numeric: tabular-nums; }
+.kb-compare { display: flex; flex-direction: column; gap: 4px; }
+.kb-compare div { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.kb-diff { font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.kb-diff.up { color: var(--bad); }
+.kb-diff.down { color: var(--ok); }
+.kb-sub { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.kb-sub b { color: var(--text); font-size: 15px; }
+.kb-bars { background: var(--surface); border-radius: 14px; padding: 6px 14px; box-shadow: var(--shadow); }
+.kb-bar { display: grid; grid-template-columns: 92px 1fr 76px; gap: 10px; align-items: center; padding: 8px 0; }
+.kb-bar + .kb-bar { border-top: 1px solid var(--line); }
+.kb-bar-lab { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.kb-bar-lab small { margin-left: 4px; font-size: 11px; color: var(--accent); font-weight: 700; }
+.kb-bar-track { height: 12px; border-radius: 0 4px 4px 0; overflow: hidden; }
+.kb-bar-fill { display: block; height: 100%; background: var(--accent); opacity: .45; border-radius: 0 4px 4px 0; }
+.kb-bar.current .kb-bar-fill { opacity: 1; }
+.kb-bar.current .kb-bar-lab { color: var(--text); font-weight: 700; }
+.kb-bar-val { text-align: right; font-size: 14px; font-variant-numeric: tabular-nums; }
+.kb-form { background: var(--surface); border-radius: 14px; padding: 4px 14px 14px; box-shadow: var(--shadow); }
+.kb-list { list-style: none; margin: 10px 0 0; padding: 0; background: var(--surface); border-radius: 14px; box-shadow: var(--shadow); }
+.kb-list li { display: grid; grid-template-columns: 70px 1fr auto 32px; gap: 8px; align-items: center; padding: 10px 12px; }
+.kb-list li + li { border-top: 1px solid var(--line); }
+.kb-date { font-size: 12px; color: var(--muted); }
+.kb-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.kb-note small { margin-left: 6px; font-size: 10px; color: var(--muted); background: var(--surface-2); padding: 1px 6px; border-radius: 999px; }
+.kb-amt { border: 0; background: none; font-weight: 700; font-variant-numeric: tabular-nums; padding: 4px; }
+
 /* ツールバー */
 .toolbar { padding: 6px 16px 4px; position: sticky; top: 0; background: var(--bg); z-index: 5; }
 #search {

@@ -54,6 +54,7 @@ function dueLabel(it) {
 
 /* ========== 共通 ========== */
 const $ = s => document.querySelector(s);
+const IS_IOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 
@@ -333,7 +334,9 @@ async function openScanner() {
     );
   } catch (err) {
     await closeScanner();
-    toast('カメラを起動できません。設定 → Safari → カメラ を「許可」にしてください');
+    toast(IS_IOS
+      ? 'カメラを起動できません。設定 → Safari → カメラ を「許可」にしてください'
+      : 'カメラを起動できません。アドレスバー左のアイコン → 権限 → カメラ を「許可」にしてください');
   }
 }
 
@@ -457,12 +460,40 @@ $('#list').addEventListener('click', e => {
 // 日付が変わったときのために、アプリに戻ってきたら再描画
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
 
-// iPhoneのSafariで開いている（まだホーム画面に追加していない）ときだけ案内を表示
+// まだホーム画面に追加していないときだけ、インストールの案内を表示
 (function installHint() {
-  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const hint = $('#installHint');
   const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-  if (isIOS && !standalone && !load(KEY_HINT, false)) $('#installHint').hidden = false;
-  $('#installHintClose').addEventListener('click', () => { $('#installHint').hidden = true; save(KEY_HINT, true); });
+  const closed = () => load(KEY_HINT, false);
+  $('#installHintClose').addEventListener('click', () => { hint.hidden = true; save(KEY_HINT, true); });
+
+  // iPhone / iPad（Safari）：共有メニューから追加してもらう
+  if (IS_IOS && !standalone && !closed()) hint.hidden = false;
+
+  // Android（Chrome など）：ボタン1つでインストールできる
+  let deferred = null;
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferred = e;
+    if (closed()) return;
+    hint.querySelector('span').innerHTML = 'ホーム画面にインストールすると、アプリとして使えます';
+    let btn = hint.querySelector('.install-btn');
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.className = 'install-btn';
+      btn.textContent = 'インストール';
+      hint.insertBefore(btn, $('#installHintClose'));
+      btn.addEventListener('click', async () => {
+        if (!deferred) return;
+        deferred.prompt();
+        await deferred.userChoice.catch(() => {});
+        deferred = null;
+        hint.hidden = true;
+      });
+    }
+    hint.hidden = false;
+  });
+  window.addEventListener('appinstalled', () => { hint.hidden = true; });
 })();
 
 if ('serviceWorker' in navigator) {

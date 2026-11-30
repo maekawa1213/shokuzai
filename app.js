@@ -95,6 +95,8 @@ function render() {
     })
     .sort((a, b) => a.expires.localeCompare(b.expires) || a.name.localeCompare(b.name, 'ja'));
 
+  updateSuggestCard();
+
   const list = $('#list');
   if (!items.length) {
     list.innerHTML = `<div class="empty"><b>まだ食材がありません</b>下の「スキャンして追加」から<br>バーコードを読み取って登録しましょう</div>`;
@@ -428,6 +430,190 @@ async function closeScanner() {
   $('#scanView').hidden = true;
 }
 
+/* ========== 料理サジェスト ========== */
+// カタカナ→ひらがな、全角→半角にそろえて比較する
+const kana = s => String(s || '').normalize('NFKC').toLowerCase()
+  .replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+const ING = Object.entries(window.INGREDIENTS || {}).map(([k, v]) => ({
+  k, a: v.a.map(kana), not: (v.not || []).map(kana),
+}));
+const RECIPES = window.RECIPES || [];
+
+// 商品名 → 食材の種類（例：「国産 若鶏もも肉」→ 鶏肉）
+function ingredientKeys(name) {
+  const s = kana(name);
+  return ING.filter(i => i.a.some(x => s.includes(x)) && !i.not.some(x => s.includes(x))).map(i => i.k);
+}
+
+// 期限が近いほど大きい重み（早く使いたい度）
+function urgency(it) {
+  const n = daysLeft(it.expires);
+  if (n < 0) return 6;   // 賞味期限切れ（消費期限切れは除外済み）
+  if (n <= 1) return 5;
+  if (n <= SOON_DAYS) return 3.5;
+  if (n <= 7) return 1.5;
+  return 0.5;
+}
+
+// 料理に使ってよい在庫（消費期限切れは除く）を食材の種類ごとにまとめる
+function buildStock() {
+  const stock = new Map();
+  for (const it of items) {
+    if (daysLeft(it.expires) < 0 && (it.kind || '消費') === '消費') continue;
+    for (const k of ingredientKeys(it.name)) {
+      const cur = stock.get(k);
+      if (!cur || it.expires < cur.expires) stock.set(k, it);  // いちばん期限が近いものを代表に
+    }
+  }
+  return stock;
+}
+
+function suggest(stock) {
+  const can = [], almost = [];
+  for (const r of RECIPES) {
+    const groups = r.need.map(g => Array.isArray(g) ? g : [g]);
+    const used = [], missing = [];
+    let alt = null;
+    for (const g of groups) {
+      const have = g.filter(k => stock.has(k)).sort((a, b) => urgency(stock.get(b)) - urgency(stock.get(a)));
+      if (have.length) { used.push(have[0]); if (g.length > 1 && !alt) alt = have[0]; }
+      else missing.push(g);
+    }
+    if (!used.length) continue;
+    const extra = (r.opt || []).filter(k => stock.has(k) && !used.includes(k));
+    const score = used.reduce((s, k) => s + urgency(stock.get(k)), 0) + extra.reduce((s, k) => s + urgency(stock.get(k)) * 0.5, 0);
+    const res = { r, used, extra, missing, score, query: alt && !r.n.includes(alt) ? `${r.n} ${alt}` : r.n };
+    if (!missing.length) can.push(res);
+    else if (missing.length === 1 && groups.length >= 2) almost.push(res);
+  }
+  const by = (a, b) => b.score - a.score;
+  return { can: can.sort(by), almost: almost.sort(by) };
+}
+
+let sgCat = '';
+let sgFocusKey = '';
+const sgTerms = new Set();
+const sgDlg = $('#suggestDialog');
+
+function updateSuggestCard() {
+  const card = $('#suggestCard');
+  if (!RECIPES.length || !items.length) { card.hidden = true; return; }
+  const stock = buildStock();
+  const { can } = suggest(stock);
+  const soonKeys = [...stock.entries()].filter(([, it]) => daysLeft(it.expires) <= SOON_DAYS).map(([k]) => k);
+  card.hidden = false;
+  $('#suggestTitle').textContent = can.length ? `今ある食材で作れる料理 ${can.length}品` : '料理のヒントを見る';
+  $('#suggestSub').textContent = soonKeys.length
+    ? `早めに使いたい：${soonKeys.slice(0, 3).join('・')}${soonKeys.length > 3 ? ' ほか' : ''}`
+    : '期限の近い食材を使う料理から順に表示します';
+}
+
+function ingChip(k, stock) {
+  const it = stock.get(k);
+  const n = daysLeft(it.expires);
+  const cls = n < 0 || n <= 1 ? 'hot' : n <= SOON_DAYS ? 'warm' : '';
+  const tag = n < 0 ? '期限切れ' : n === 0 ? '今日まで' : n <= 7 ? `あと${n}日` : '';
+  return `<span class="ing ${cls}">${esc(k)}${tag ? `<small>${tag}</small>` : ''}</span>`;
+}
+
+function recipeCard(x, stock) {
+  const q = encodeURIComponent(x.query);
+  return `
+    <article class="rc">
+      <div class="rc-head"><b>${esc(x.r.n)}</b><span class="rc-cat">${esc(x.r.c === '主食' ? 'ご飯・麺' : x.r.c)}</span></div>
+      <div class="rc-row"><span class="rc-lab">使う</span>${x.used.map(k => ingChip(k, stock)).join('')}</div>
+      ${x.extra.length ? `<div class="rc-row"><span class="rc-lab">あれば</span>${x.extra.map(k => ingChip(k, stock)).join('')}</div>` : ''}
+      ${x.missing.length ? `<div class="rc-row"><span class="rc-lab">買い足し</span>${x.missing.map(g => `<span class="ing miss">${esc(g.join('か'))}</span>`).join('')}</div>` : ''}
+      <div class="rc-links">
+        <a href="https://cookpad.com/jp/search/${q}" target="_blank" rel="noopener">クックパッド</a>
+        <a href="https://www.kurashiru.com/search?query=${q}" target="_blank" rel="noopener">クラシル</a>
+      </div>
+    </article>`;
+}
+
+function renderSuggest() {
+  const stock = buildStock();
+  if (sgFocusKey && !stock.has(sgFocusKey)) sgFocusKey = '';
+
+  // 早めに使いたい食材（タップでその食材を使う料理だけに絞る）
+  const soon = [...stock.entries()].filter(([, it]) => daysLeft(it.expires) <= SOON_DAYS)
+    .sort((a, b) => a[1].expires.localeCompare(b[1].expires));
+  $('#sgFocus').innerHTML = soon.length ? `
+    <h3>早めに使いたい食材</h3>
+    <div class="chips wrap">${soon.map(([k, it]) =>
+      `<button class="chip focus ${sgFocusKey === k ? 'active' : ''}" data-k="${esc(k)}">${esc(k)}<small>${dueLabel(it)}</small></button>`).join('')}
+    </div>` : '';
+
+  const { can, almost } = suggest(stock);
+  const pick = arr => arr.filter(x =>
+    (!sgCat || x.r.c === sgCat) && (!sgFocusKey || x.used.includes(sgFocusKey) || x.extra.includes(sgFocusKey)));
+  const c = pick(can), a = pick(almost).slice(0, 20);
+
+  let html = '';
+  if (!stock.size) {
+    html = `<div class="empty">料理に使える食材がまだありません。<br>食材を登録すると、作れる料理を提案します。</div>`;
+  } else {
+    html += `<h3>今ある食材で作れる <span class="count">${c.length}品</span></h3>`;
+    html += c.length ? c.map(x => recipeCard(x, stock)).join('') : `<p class="hint sg-empty">条件に合う料理はありません</p>`;
+    html += `<h3>あと1品で作れる <span class="count">${a.length}品</span></h3>`;
+    html += a.length ? a.map(x => recipeCard(x, stock)).join('') : `<p class="hint sg-empty">条件に合う料理はありません</p>`;
+  }
+  $('#sgList').innerHTML = html;
+
+  // 自由検索用の食材チップ
+  const terms = [];
+  const seen = new Set();
+  const sorted = items.filter(it => !(daysLeft(it.expires) < 0 && (it.kind || '消費') === '消費'))
+    .sort((x, y) => x.expires.localeCompare(y.expires));
+  for (const it of sorted) {
+    const keys = ingredientKeys(it.name);
+    for (const t of (keys.length ? keys : [it.name])) if (!seen.has(t)) { seen.add(t); terms.push(t); }
+  }
+  for (const t of [...sgTerms]) if (!seen.has(t)) sgTerms.delete(t);
+  $('#sgTerms').innerHTML = terms.map(t =>
+    `<button class="chip ${sgTerms.has(t) ? 'active' : ''}" data-t="${esc(t)}">${esc(t)}</button>`).join('') ||
+    '<span class="hint">食材がありません</span>';
+  updateSearchLinks();
+}
+
+function updateSearchLinks() {
+  const q = [...sgTerms].join(' ');
+  for (const [id, url] of [['#sgCookpad', `https://cookpad.com/jp/search/${encodeURIComponent(q)}`],
+                           ['#sgKurashiru', `https://www.kurashiru.com/search?query=${encodeURIComponent(q)}`]]) {
+    const a = $(id);
+    if (q) { a.href = url; a.removeAttribute('aria-disabled'); }
+    else { a.removeAttribute('href'); a.setAttribute('aria-disabled', 'true'); }
+  }
+}
+
+$('#suggestCard').addEventListener('click', () => {
+  sgFocusKey = '';
+  renderSuggest();
+  sgDlg.showModal();
+  sgDlg.querySelector('.sg-body').scrollTop = 0;
+});
+$('#sgFocus').addEventListener('click', e => {
+  const b = e.target.closest('[data-k]');
+  if (!b) return;
+  sgFocusKey = sgFocusKey === b.dataset.k ? '' : b.dataset.k;
+  renderSuggest();
+});
+$('#sgCats').addEventListener('click', e => {
+  const b = e.target.closest('[data-c]');
+  if (!b) return;
+  sgCat = b.dataset.c;
+  document.querySelectorAll('#sgCats .chip').forEach(c => c.classList.toggle('active', c === b));
+  renderSuggest();
+});
+$('#sgTerms').addEventListener('click', e => {
+  const b = e.target.closest('[data-t]');
+  if (!b) return;
+  const t = b.dataset.t;
+  if (sgTerms.has(t)) sgTerms.delete(t); else sgTerms.add(t);
+  b.classList.toggle('active', sgTerms.has(t));
+  updateSearchLinks();
+});
+
 /* ========== メニュー（バックアップなど） ========== */
 const menu = $('#menuDialog');
 
@@ -504,7 +690,7 @@ $('#scanManual').addEventListener('click', async () => {
 
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
 // シートの外側（背景）タップで閉じる
-for (const d of [dlg, menu]) {
+for (const d of [dlg, menu, sgDlg]) {
   d.addEventListener('click', e => { if (e.target === d) d.close(); });
 }
 

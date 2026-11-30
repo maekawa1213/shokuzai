@@ -27,6 +27,12 @@
 
   <section class="summary" id="summary"></section>
 
+  <button id="suggestCard" class="suggest-card" hidden>
+    <span class="suggest-ico" aria-hidden="true">🍳</span>
+    <span class="suggest-text"><b id="suggestTitle"></b><small id="suggestSub"></small></span>
+    <span class="chev" aria-hidden="true">›</span>
+  </button>
+
   <div class="toolbar">
     <input id="search" type="search" placeholder="食材を検索" autocomplete="off">
     <div class="chips" id="filters">
@@ -139,6 +145,36 @@
     </form>
   </dialog>
 
+  <!-- 料理サジェスト -->
+  <dialog id="suggestDialog" class="sheet tall">
+    <div class="sheet-head">
+      <span></span>
+      <h2>作れる料理</h2>
+      <button type="button" class="text-btn strong" data-close>閉じる</button>
+    </div>
+    <div class="sg-body">
+      <div id="sgFocus"></div>
+      <div class="chips" id="sgCats">
+        <button data-c="" class="chip active">すべて</button>
+        <button data-c="主菜" class="chip">主菜</button>
+        <button data-c="副菜" class="chip">副菜</button>
+        <button data-c="汁物" class="chip">汁物</button>
+        <button data-c="主食" class="chip">ご飯・麺</button>
+      </div>
+      <div id="sgList"></div>
+      <section class="sg-search">
+        <h3>食材を選んでレシピを検索</h3>
+        <p class="hint">上にない料理も、レシピサイトで探せます</p>
+        <div class="chips wrap" id="sgTerms"></div>
+        <div class="sg-search-btns">
+          <a id="sgCookpad" class="sg-link" target="_blank" rel="noopener">クックパッドで探す</a>
+          <a id="sgKurashiru" class="sg-link" target="_blank" rel="noopener">クラシルで探す</a>
+        </div>
+      </section>
+      <p class="hint sg-note">調味料・お米・小麦粉などは家にあるものとして提案しています。消費期限が切れた食材は使いません。</p>
+    </div>
+  </dialog>
+
   <!-- メニュー -->
   <dialog id="menuDialog" class="sheet">
     <div class="sheet-head">
@@ -159,6 +195,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="recipes.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

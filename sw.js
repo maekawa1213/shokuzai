@@ -1,9 +1,9 @@
 // オフラインでも起動できるようにするためのサービスワーカー
 // アプリを更新したら CACHE の番号を上げてください（例: v2）
-const CACHE = 'shokuzai-v3';
+const CACHE = 'shokuzai-v4';
 const LIB = 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';
 const ASSETS = [
-  './', './index.html', './style.css', './app.js', './manifest.webmanifest',
+  './', './index.html', './style.css', './app.js', './recipes.js', './manifest.webmanifest',
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', LIB,
 ];
 
